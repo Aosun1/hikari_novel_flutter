@@ -433,34 +433,56 @@ class Parser {
   }
 
   static UserInfo getUserInfo(String html) {
-    Document document = parse(html);
-    Element content = document.getElementById('content')!;
-    Element tbody = content.querySelector('tbody')!;
-    List<Element> rows = tbody.querySelectorAll('tr');
-    Element row0 = rows[0];
-    String avatar = row0.querySelectorAll('td')[2].querySelector('img')!.attributes['src']!.replaceAll("https", "http");
-    String userID = row0.querySelectorAll('td')[1].text.trim();
-    String userName = rows[2].querySelectorAll('td')[1].text.trim();
-    String userLevel = rows[4].querySelectorAll('td')[1].text.trim();
-    String email = rows[7].querySelector('a')!.text.trim();
-    String signUpDate = rows[12].querySelectorAll('td')[1].text.trim();
-    String contribution = rows[13].querySelectorAll('td')[1].text.trim();
-    String experience = rows[14].querySelectorAll('td')[1].text.trim();
-    String score = rows[15].querySelectorAll('td')[1].text.trim();
-    String maxBookcase = rows[18].querySelectorAll('td')[1].text.trim();
-    String maxRecommend = rows[19].querySelectorAll('td')[1].text.trim();
+    final Document document = parse(html);
+    final Element? content = document.getElementById('content');
+    if (content == null) {
+      throw StateError('User profile page does not contain #content');
+    }
+
+    // Wenku8 may add or remove table heading rows. Read values by their
+    // visible field labels instead of relying on fixed row indexes.
+    final Map<String, String> values = <String, String>{};
+    for (final Element row in content.querySelectorAll('tr')) {
+      final List<Element> cells = row.querySelectorAll('td');
+      if (cells.length < 2) continue;
+
+      final String label = cells.first.text
+          .trim()
+          .replaceAll(RegExp(r'[:：\s]'), '');
+      if (label.isEmpty) continue;
+
+      final Element valueCell = cells[1];
+      final String value =
+          valueCell.querySelector('a')?.text.trim() ?? valueCell.text.trim();
+      values[label] = value;
+    }
+
+    String field(List<String> labels) {
+      for (final String label in labels) {
+        final String? value = values[label];
+        if (value != null && value.isNotEmpty) return value;
+      }
+      return '';
+    }
+
+    final String avatarSrc = content.querySelector('img')?.attributes['src'] ?? '';
+    final String avatar = avatarSrc.replaceFirst(
+      RegExp(r'^https:', caseSensitive: false),
+      'http:',
+    );
+
     return UserInfo(
       avatar: avatar,
-      uid: userID,
-      username: userName,
-      userLevel: userLevel,
-      email: email,
-      registerDate: signUpDate,
-      contribution: contribution,
-      experience: experience,
-      point: score,
-      maxBookshelfNum: maxBookcase,
-      maxRecommendNum: maxRecommend,
+      uid: field(['用户ID', '用戶ID']),
+      username: field(['用户名', '用戶名']),
+      userLevel: field(['等级', '等級']),
+      email: field(['Email', 'E-mail', '邮箱', '郵箱']),
+      registerDate: field(['注册日期', '註冊日期']),
+      contribution: field(['贡献值', '貢獻值']),
+      experience: field(['经验值', '經驗值']),
+      point: field(['现有积分', '現有積分']),
+      maxBookshelfNum: field(['书架最大收藏量', '書架最大收藏量']),
+      maxRecommendNum: field(['每天允许推荐次数', '每天允許推薦次數']),
     );
   }
 
