@@ -1,0 +1,64 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "lib/**"
+      - "assets/**"
+      - "ios/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/build-ios.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.4"
+          channel: stable
+          cache: true
+
+      - name: Prepare iOS project files
+        shell: bash
+        run: |
+          if [ ! -f ios/Podfile ]; then
+            flutter create --platforms=ios --project-name hikari_novel_flutter .
+          fi
+          test -f ios/Podfile
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Build iOS app (unsigned)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          test -d build/ios/iphoneos/Runner.app
+          rm -rf Payload Hikari-Novel-unsigned.ipa
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload Hikari-Novel-unsigned.ipa
+          test -s Hikari-Novel-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hikari-Novel-unsigned-IPA
+          path: Hikari-Novel-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
